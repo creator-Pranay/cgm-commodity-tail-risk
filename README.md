@@ -14,7 +14,8 @@ capital efficiency?
 Simulation both produce 24 breaches in 1,827 days, and both pass Kupiec. GARCH-EVT is the
 only model that meaningfully reduces breach *clustering* (DQ p = 0.012 versus 0.000 for
 the other two), and it does so with a mean VaR 0.02 percentage points below Historical
-Simulation. The Normal model is rejected.
+Simulation. The Normal model is rejected. The Acerbi–Székely ES test rejects the Normal
+model's 97.5% ES (Z2 p = 0.008) but not Historical (p = 0.055) or GARCH-EVT (p = 0.109).
 
 > 97.5% ES is described as **FRTB-inspired**, not FRTB-compliant. See limitations.
 
@@ -37,12 +38,49 @@ Adjusted daily closes from Yahoo Finance (`yfinance`), **2018-01-02 to 2026-12-1
 Cleaning decisions, all logged by the pipeline:
 
 - Portfolio loss is `L_t = -Σ w_i r_{i,t}`, positive value = loss.
-- **One clipped return:** `2026-01-29 NG=F -0.64` (|log return| > 0.50, weather-spike/roll guard).
+- **One clipped return:** `2026-01-29 NG=F -0.64` (|log return| > 0.50, roll guard). See
+  the roll audit below.
 - **Two dropped rows:** WTI settled at **-$37.63 on 2020-04-20**, so its log return is
   undefined; 2020-04-20 and 2020-04-21 are excluded rather than patched.
 - **Weekend rows dropped:** Yahoo sometimes appends a stale Saturday/Sunday row that
   repeats Friday's futures settlements.
 - Holiday gaps forward-filled, then leading rows with a missing series dropped.
+
+### 1.1 The 2026-01-29 natural-gas move is a contract roll, not a loss
+
+Yahoo `NG=F` is a *continuous front-month* series, so when the front contract changes, the
+series jumps by the price gap between the two contracts. The pipeline prints this table
+(`[1b]`), raw prices, no clipping:
+
+| Date | `NG=F` close | log return | `NG=F` % chg | UNG % chg |
+|---|---|---|---|---|
+| 2026-01-23 | 5.275 | +0.0446 | +4.56% | +3.94% |
+| 2026-01-26 | 6.800 | +0.2539 | +28.91% | +5.97% |
+| 2026-01-28 | 7.460 | +0.0702 | +7.28% | −1.16% |
+| **2026-01-29** | **3.918** | **−0.6440** | **−47.48%** | **+3.58%** |
+| 2026-01-30 | 4.354 | +0.1055 | +11.13% | +11.53% |
+| 2026-02-02 | 3.237 | −0.2964 | −25.65% | −28.57% |
+
+**Finding.** On 2026-01-29 the continuous series fell 47.5% while `UNG` — an ETF that holds
+the front gas contract — *rose* 3.6%. A real price move cannot go in two directions on the
+same day, so the −47.5% is the Feb-to-Mar contract roll: February spiked to $7.46 into
+expiry (a squeeze), then the series switched to March at $3.92. The adjacent moves
+(+28.9% on 2026-01-26, +11.5% on 2026-01-30) do appear in `UNG` and are real market moves,
+not artefacts. The 2026-02-02 −25.7% also appears in `UNG` (−28.6%), so it is a genuine
+sell-off and is **not** clipped.
+
+**Effect on results.** The roll guard is almost irrelevant to the conclusions. Running
+GARCH-EVT on clipped versus unclipped returns (`[5b]`, saved to
+`results/roll_guard_sensitivity.csv`):
+
+| Variant | 99% breaches | Kupiec p | DQ stat | DQ p | 97.5% breaches | ES Z2 | ES Z2 p |
+|---|---|---|---|---|---|---|---|
+| Clip at 0.50 | 24 | 0.1987 | 16.36 | 0.0120 | 52 | 0.2143 | 0.1086 |
+| Unclipped | 24 | 0.1987 | 16.44 | 0.0116 | 52 | 0.2190 | 0.1056 |
+
+One day of one asset (15% weight) moves the DQ statistic by 0.08 and the ES p-value by
+0.003. The worst portfolio loss in the whole sample is the same in both variants
+(−7.94%, 2020-04-22), because COVID is a larger loss than the rolled gas day.
 
 ---
 
@@ -69,6 +107,10 @@ GPD shape is bounded to `ξ ∈ [-0.4, 0.85]` so the ES stays finite.
 | B. Historical | 1827 | 24 | 1.31% | 1.65 | 0.1987 | 99.86 | 0.0000 | 3 | Green |
 | C. GARCH-EVT | 1827 | 24 | 1.31% | 1.65 | 0.1987 | 16.36 | 0.0120 | 4 | Green |
 
+**DQ scaling.** The Wald statistic is `β'(X'X)β / (p(1−p))` with no extra `1/T`. `X'X` is
+a sum over `T` rows, so the sample-size scaling is already inside it; dividing again would
+shrink the statistic and would not be the Engle–Manganelli test.
+
 - **Unconditional coverage.** Normal is rejected (38 breaches vs 18 expected, p = 0.0001).
   Historical and GARCH-EVT are conservative (24 breaches) and both pass Kupiec.
 - **Clustering.** All three fail the DQ test at 5%, but GARCH-EVT's statistic is 6× smaller
@@ -76,16 +118,36 @@ GPD shape is bounded to `ξ ∈ [-0.4, 0.85]` so the ES stays finite.
   removed by the conditional variance, not all of it.
 - **Basel traffic light.** All three are Green on the latest 250 days.
 
-**ES check** (97.5% target exceedance rate = 2.50%):
+### 3.1 The 97.5% tail: VaR coverage and ES, scored separately
 
-| Model | Mean ES | ES exceedances | Rate |
-|---|---|---|---|
-| A. Normal | 2.446% | 38 | 2.08% |
-| B. Historical | 3.018% | 23 | 1.26% |
-| C. GARCH-EVT | 2.775% | 23 | 1.26% |
+An ES is a *conditional tail mean*, not a quantile, so it has **no 2.50% exceedance
+target**. A loss above 97.5% ES is a rarer, larger event than a loss above 97.5% VaR.
+Only the 97.5% VaR has the 2.50% target, and it is tested with Kupiec.
 
-ES is deliberately not backtested with a formal test here — only the exceedance rate is
-reported. That is a stated gap, not an oversight.
+| Model | Mean ES | VaR97.5 breaches | VaR97.5 rate | Kupiec p (97.5) | Losses above ES | ES Z2 | ES Z2 p |
+|---|---|---|---|---|---|---|---|
+| A. Normal | 2.446% | 55 | 3.01% | 0.176 | 55 | 0.633 | 0.0076 |
+| B. Historical | 3.018% | 55 | 3.01% | 0.176 | 55 | 0.329 | 0.0554 |
+| C. GARCH-EVT | 2.775% | 52 | 2.85% | 0.354 | 52 | 0.214 | 0.1086 |
+
+**ES test.** Acerbi–Székely Z2 at α = 0.975, `p = 0.025`:
+
+$$Z_2 = \frac{1}{T p}\sum_{t=1}^{T} \frac{L_t \, \mathbf{1}\{L_t > VaR_{0.975,t}\}}{ES_{0.975,t}} - 1$$
+
+with `H0: E[Z2] ≤ 0` (the ES is not understated). The p-value is a bootstrap: the per-day
+terms `L_t 1{L_t > VaR_t} / ES_t` have null mean `p`, so they are recentred to `p` and
+resampled 5,000 times with replacement (fixed seed). This keeps the sample variance and
+breach clustering but sets the mean under H0. Limitation: it is an i.i.d. bootstrap over
+days, so it does not model serial dependence explicitly, and it scores ES only — VaR
+coverage at 97.5% is scored separately with Kupiec.
+
+The result separates the models: the Normal ES is **rejected** (Z2 = 0.63, p = 0.008 —
+realised tail losses are 63% larger relative to forecast than a correct ES would imply),
+Historical sits on the boundary (p = 0.055), and GARCH-EVT is not rejected (p = 0.109).
+The 97.5% VaR coverage passes for all three (3.0%, 3.0%, 2.85% versus 2.50%).
+
+All numbers in this section come from `results/backtest_summary.csv` and
+`results/tail_summary.csv`.
 
 **GPD threshold sensitivity** (in-sample diagnostic, last window). The shape parameter is
 stable around zero, which keeps the tail close to exponential and the ES finite:
@@ -152,17 +214,20 @@ $8.75m COVID day is roughly 3.5× the current 99% VaR ($2.49m).
   asset-level GARCH VaR. A DCC-GARCH or a copula model would. The Euler decomposition is
   therefore Normal-based, while the tail model is not — the two views are not
   numerically consistent with each other.
-- **VaR-only backtesting.** Kupiec, DQ and Basel test the 99% VaR. ES is only checked by
-  exceedance count. ES needs joint loss/score tests (e.g. Acerbi–Székely), and the
-  component VaR is not backtested at all.
+- **ES test strength.** The 97.5% ES is backtested with Acerbi–Székely Z2 and a bootstrap
+  p-value, which is a marginal (single-quantile) test, not the joint loss/score test.
+  Component VaR is not backtested at all.
 - **Tail and refit approximations.** GPD threshold choice is a bias-variance trade-off;
   the shape is clipped at `ξ = 0.85`, which caps the ES. GARCH parameters are refit every
   20 days (cheap, but stale after regime breaks). The 500-day window (≈2 years) is short
   enough to adapt and long enough to include only 5 independent 99% tail events'
   worth of scale information, which is why the DQ test still fails.
-- **Data artefacts.** Adjusted closes, forward-filled holidays, one clipped gas return and
-  two dropped WTI rows around the negative-price day. Transaction costs, funding and
-  liquidity are zero by assumption.
+- **The 0.50 clip is a patch, not a fix.** It removes the 2026-01-29 roll jump (§1.1) but
+  does not remove the other roll jumps, which are smaller than 50%. The effect on the
+  backtest is small (one day, one asset), but the continuous series is still the source.
+- **Data artefacts.** Forward-filled holidays, one clipped gas return and two dropped WTI
+  rows around the negative-price day. Transaction costs, funding and liquidity are zero by
+  assumption.
 
 ---
 
@@ -175,5 +240,7 @@ python run_pipeline.py       # downloads data, prints all tables, writes results
 ```
 
 Runtime is about 5 seconds after the download. Outputs: `results/backtest_summary.csv`,
+`results/tail_summary.csv`, `results/roll_guard_sensitivity.csv`,
 `results/component_var.csv`, `results/stress_tests.csv`,
-`results/threshold_sensitivity.csv`, three PNG charts.
+`results/threshold_sensitivity.csv`, three PNG charts, and the full printed log in
+`results/terminal_summary.txt`.

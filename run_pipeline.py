@@ -10,7 +10,7 @@ import pandas as pd
 
 from src.attribution import component_var, stress_tests
 from src.backtesting import evaluate
-from src.data_loader import build_portfolio
+from src.data_loader import build_portfolio, ng_roll_audit
 from src.plotting import plot_component_var, plot_stress, plot_var_backtest
 from src.risk_models import (WINDOW, rolling_garch_evt, rolling_historical, rolling_normal,
                              threshold_sensitivity)
@@ -18,8 +18,8 @@ from src.risk_models import (WINDOW, rolling_garch_evt, rolling_historical, roll
 RESULTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 os.makedirs(RESULTS, exist_ok=True)
 warnings.filterwarnings("ignore")
-pd.set_option("display.width", 160)
-pd.set_option("display.max_columns", 30)
+pd.set_option("display.width", 240)
+pd.set_option("display.max_columns", 40)
 
 
 def fmt(df: pd.DataFrame, float_fmt="{:.4f}") -> str:
@@ -49,6 +49,17 @@ def main() -> int:
     })
     print(fmt(book, "{:.2f}"))
 
+    print(f"\n[1b] NG=F AUDIT AROUND 2026-01-29 (raw closes, no clipping)")
+    aud = ng_roll_audit(p["prices"])
+    print(fmt(aud, "{:.4f}"))
+
+    print(f"\n[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with |log r| <= 0.50 vs unclipped")
+    print(f"  clipped return   : {p['clipped_dates']}")
+    print(f"  most negative portfolio loss, clipped  : {p['loss'].min()*100:7.3f}% "
+          f"on {p['loss'].idxmin().date()}")
+    print(f"  most negative portfolio loss, unclipped: {p['loss_unclipped'].min()*100:7.3f}% "
+          f"on {p['loss_unclipped'].idxmin().date()}")
+
     print(f"\n[2] ROLLING FORECASTS (500-day window, out-of-sample, {len(loss)-WINDOW} days)")
     normal = rolling_normal(loss)
     hist = rolling_historical(loss)
@@ -65,14 +76,33 @@ def main() -> int:
     print(f"\n[4] BACKTESTS (identical OOS period, 99% VaR)")
     table = evaluate(loss, {"A. Normal": normal, "B. Historical": hist, "C. GARCH-EVT": garch})
     print(fmt(table))
-    table.to_csv(os.path.join(RESULTS, "backtest_summary.csv"), index=False)
+    table.to_csv(os.path.join(RESULTS, "backtest_summary.csv"), index=False, float_format="%.6g")
 
-    print(f"\n[5] ES (97.5%) REALISED VS FORECAST")
-    for name, fc in [("A. Normal", normal), ("B. Historical", hist), ("C. GARCH-EVT", garch)]:
-        a, f = loss.align(fc["ES"], join="inner")
-        br = a > f
-        print(f"  {name:<14} mean ES {f.mean()*100:6.3f}%  ES exceedances {int(br.sum()):4d} "
-              f"({br.mean()*100:.2f}% vs 2.50% target)")
+    print(f"\n[5] 97.5% TAIL: VaR COVERAGE AND ES (ACERBI-SZEKELY Z2)")
+    print("  97.5% VaR breaches are scored against a 2.50% target.  ES is a tail mean,")
+    print("  so it has no fixed exceedance target; it is scored with Z2 (H0: ES not")
+    print("  understated), bootstrap p-value over 5,000 resamples.")
+    tail = pd.DataFrame({
+        "Model": table["Model"],
+        "Mean ES %": [fc["ES"].mean() * 100 for fc in (normal, hist, garch)],
+        "VaR97.5 breaches": table["VaR97.5 breaches"],
+        "VaR97.5 rate %": table["VaR97.5 rate"] * 100,
+        "Kupiec p (97.5)": table["Kupiec p (97.5)"],
+        "ES exceed": table["ES exceed"],
+        "ES Z2": table["ES Z2"], "ES Z2 p": table["ES Z2 p"],
+    })
+    print(fmt(tail, "{:.4f}"))
+    tail.to_csv(os.path.join(RESULTS, "tail_summary.csv"), index=False, float_format="%.6g")
+
+    raw = rolling_garch_evt(p["loss_unclipped"])
+    cmp_table = evaluate(p["loss_unclipped"], {"C. GARCH-EVT (unclipped)": raw})
+    both = pd.concat([table.loc[table["Model"] == "C. GARCH-EVT"], cmp_table], ignore_index=True)
+    cols = ["Model", "Breaches", "Obs. rate", "Kupiec p", "DQ stat", "DQ p",
+            "VaR97.5 breaches", "ES Z2", "ES Z2 p"]
+    print(f"\n[5b] ROLL-GUARD EFFECT ON THE GARCH-EVT BACKTEST")
+    print(fmt(both[cols], "{:.4f}"))
+    both[cols].to_csv(os.path.join(RESULTS, "roll_guard_sensitivity.csv"), index=False,
+                      float_format="%.6g")
 
     print(f"\n[6] EULER COMPONENT VaR (latest 500 days, zero-mean Normal)")
     cv = component_var(p["returns"], p["weights"])

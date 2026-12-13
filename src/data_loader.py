@@ -47,8 +47,13 @@ def download_prices(start: str = START, end: str | None = None) -> pd.DataFrame:
     return close
 
 
-def build_portfolio(start: str = START, end: str | None = None) -> dict:
-    """Return prices, log returns, portfolio loss series and a cleaning log."""
+def build_portfolio(start: str = START, end: str | None = None,
+                    clip: float | None = CLIP) -> dict:
+    """Return prices, log returns, portfolio loss series and a cleaning log.
+
+    `clip=None` returns the unclipped loss series (used only for the roll-guard
+    sensitivity check in run_pipeline).
+    """
     prices = download_prices(start, end)
 
     # Log returns need strictly positive prices.  WTI settled at -$37.63 on
@@ -66,16 +71,20 @@ def build_portfolio(start: str = START, end: str | None = None) -> dict:
             clipped_dates.append(
                 f"{rets.index[r].date()} {rets.columns[c]} {rets.iat[r, c]:+.2f}"
             )
-    rets = rets.clip(-CLIP, CLIP)
+    rets_raw = rets.copy()                        # kept for the clip sensitivity check
+    if clip is not None:
+        rets = rets.clip(-clip, clip)
 
     pnl = (rets * WEIGHTS).sum(axis=1)          # portfolio simple daily P&L, decimal
     loss = -pnl                                   # positive = loss
+    loss_unclipped = -(rets_raw * WEIGHTS).sum(axis=1)
 
     return {
         "prices": prices,
         "returns": rets,
         "pnl": pnl,
         "loss": loss,
+        "loss_unclipped": loss_unclipped,
         "weights": WEIGHTS,
         "tickers": TICKERS,
         "names": NAMES,
@@ -89,6 +98,30 @@ def build_portfolio(start: str = START, end: str | None = None) -> dict:
         "clipped_dates": clipped_dates,
         "excluded_dates": excluded,
     }
+
+
+def ng_roll_audit(prices: pd.DataFrame, start: str = "2026-01-22",
+                  end: str = "2026-02-05") -> pd.DataFrame:
+    """Raw NG=F closes and log returns around the large 2026-01-29 move.
+
+    The UNG column is an independent check: UNG holds the front gas contract, so a
+    contract roll shows up in NG=F but not in UNG, while a real price move shows up
+    in both.
+    """
+    s = prices["NG=F"].loc[start:end]
+    lr = np.log(s).diff()
+    out = pd.DataFrame({
+        "NG=F close": s,
+        "log return": lr,
+        "% change": (np.exp(lr) - 1.0) * 100.0,
+    })
+    try:
+        etf = yf.download("UNG", start=start, end=end, auto_adjust=True, progress=False)["Close"]
+        etf = etf.squeeze()
+        out["UNG % chg"] = (np.log(etf).diff() * 100.0).reindex(out.index)
+    except Exception:
+        out["UNG % chg"] = np.nan
+    return out.rename_axis("Date").reset_index()
 
 
 if __name__ == "__main__":

@@ -27,8 +27,9 @@ def rolling_normal(loss: pd.Series, p_var: float = 0.99, p_es: float = 0.975) ->
     sd = loss.rolling(WINDOW).std(ddof=1).shift(1)
     z = norm.ppf(p_var)
     var = mu + z * sd
+    var_es = mu + norm.ppf(p_es) * sd            # 97.5% quantile, needed to score ES
     es = mu + sd * norm.pdf(norm.ppf(p_es)) / (1.0 - p_es)
-    out = pd.DataFrame({"VaR": var, "ES": es}).dropna()
+    out = pd.DataFrame({"VaR": var, "VaR975": var_es, "ES": es}).dropna()
     return out
 
 
@@ -40,8 +41,9 @@ def rolling_historical(loss: pd.Series, p_var: float = 0.99, p_es: float = 0.975
     idx = loss.index
     for i in range(WINDOW, len(vals)):
         win = vals[i - WINDOW:i]
-        rows[idx[i]] = (np.quantile(win, p_var), win[win >= np.quantile(win, p_es)].mean())
-    out = pd.DataFrame.from_dict(rows, orient="index", columns=["VaR", "ES"])
+        q_es = np.quantile(win, p_es)
+        rows[idx[i]] = (np.quantile(win, p_var), q_es, win[win >= q_es].mean())
+    out = pd.DataFrame.from_dict(rows, orient="index", columns=["VaR", "VaR975", "ES"])
     return out
 
 
@@ -109,12 +111,14 @@ def rolling_garch_evt(loss: pd.Series, p_var: float = 0.99, p_es: float = 0.975,
         q_es = _tail_quantile(u, xi, beta_gpd, n, n_u, p_es)
         es_tail = (q_es + beta_gpd - xi * u) / (1.0 - xi)
 
-        rows[idx[i]] = (sigma_next * q_var, sigma_next * es_tail)
+        # q_es is the 97.5% quantile of the standardised loss, so it is the
+        # 97.5% VaR forecast; es_tail is the tail mean above it.
+        rows[idx[i]] = (sigma_next * q_var, sigma_next * q_es, sigma_next * es_tail)
 
         # advance the filter with the realised loss of day i (information at t)
         state = (omega, alpha, beta, sig2_next, float(vals[i] * 100.0))
 
-    return pd.DataFrame.from_dict(rows, orient="index", columns=["VaR", "ES"])
+    return pd.DataFrame.from_dict(rows, orient="index", columns=["VaR", "VaR975", "ES"])
 
 
 def threshold_sensitivity(loss: pd.Series, alphas=(0.85, 0.90, 0.95)) -> pd.DataFrame:

@@ -17,6 +17,25 @@ CGM COMMODITY & RATES TAIL-RISK ENGINE
 AUDUSD=X                    AUD/USD FX     15.00        9.94
     ZN=F         US 10Y T-Note Futures     20.00        5.55
 
+[1b] NG=F AUDIT AROUND 2026-01-29 (raw closes, no clipping)
+      Date  NG=F close  log return  % change  UNG % chg
+2026-01-22      5.0450         NaN       NaN        NaN
+2026-01-23      5.2750      0.0446    4.5590     3.9421
+2026-01-26      6.8000      0.2539   28.9100     5.9740
+2026-01-27      6.9540      0.0224    2.2647    -0.8805
+2026-01-28      7.4600      0.0702    7.2764    -1.1632
+2026-01-29      3.9180     -0.6440  -47.4799     3.5827
+2026-01-30      4.3540      0.1055   11.1281    11.5271
+2026-02-02      3.2370     -0.2964  -25.6546   -28.5712
+2026-02-03      3.3110      0.0226    2.2861     2.1808
+2026-02-04      3.4650      0.0455    4.6512     3.6313
+2026-02-05      3.5090      0.0126    1.2698        NaN
+
+[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with |log r| <= 0.50 vs unclipped
+  clipped return   : ['2026-01-29 NG=F -0.64']
+  most negative portfolio loss, clipped  :  -7.938% on 2020-04-22
+  most negative portfolio loss, unclipped:  -7.938% on 2020-04-22
+
 [2] ROLLING FORECASTS (500-day window, out-of-sample, 1827 days)
   Normal forecasts      : 1827
   Historical forecasts  : 1827
@@ -29,15 +48,24 @@ AUDUSD=X                    AUD/USD FX     15.00        9.94
             95 1.6212 -0.0627 0.8109        25
 
 [4] BACKTESTS (identical OOS period, 99% VaR)
-        Model    N  Breaches  Obs. rate  Kupiec LR  Kupiec p  DQ stat   DQ p  Basel hits (250d) Basel zone
-    A. Normal 1827        38     0.0208    16.4128    0.0001 235.0521 0.0000                  4      Green
-B. Historical 1827        24     0.0131     1.6523    0.1987  99.8635 0.0000                  3      Green
- C. GARCH-EVT 1827        24     0.0131     1.6523    0.1987  16.3561 0.0120                  4      Green
+        Model    N  Breaches  Obs. rate  Kupiec LR  Kupiec p  DQ stat   DQ p  Basel hits (250d) Basel zone  VaR97.5 breaches  VaR97.5 rate  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p
+    A. Normal 1827        38     0.0208    16.4128    0.0001 235.0521 0.0000                  4      Green                55        0.0301           0.1755         55 0.6331   0.0076
+B. Historical 1827        24     0.0131     1.6523    0.1987  99.8635 0.0000                  3      Green                55        0.0301           0.1755         55 0.3285   0.0554
+ C. GARCH-EVT 1827        24     0.0131     1.6523    0.1987  16.3561 0.0120                  4      Green                52        0.0285           0.3536         52 0.2143   0.1086
 
-[5] ES (97.5%) REALISED VS FORECAST
-  A. Normal      mean ES  2.446%  ES exceedances   38 (2.08% vs 2.50% target)
-  B. Historical  mean ES  3.018%  ES exceedances   23 (1.26% vs 2.50% target)
-  C. GARCH-EVT   mean ES  2.775%  ES exceedances   23 (1.26% vs 2.50% target)
+[5] 97.5% TAIL: VaR COVERAGE AND ES (ACERBI-SZEKELY Z2)
+  97.5% VaR breaches are scored against a 2.50% target.  ES is a tail mean,
+  so it has no fixed exceedance target; it is scored with Z2 (H0: ES not
+  understated), bootstrap p-value over 5,000 resamples.
+        Model  Mean ES %  VaR97.5 breaches  VaR97.5 rate %  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p
+    A. Normal     2.4458                55          3.0104           0.1755         55 0.6331   0.0076
+B. Historical     3.0180                55          3.0104           0.1755         55 0.3285   0.0554
+ C. GARCH-EVT     2.7747                52          2.8462           0.3536         52 0.2143   0.1086
+
+[5b] ROLL-GUARD EFFECT ON THE GARCH-EVT BACKTEST
+                   Model  Breaches  Obs. rate  Kupiec p  DQ stat   DQ p  VaR97.5 breaches  ES Z2  ES Z2 p
+            C. GARCH-EVT        24     0.0131    0.1987  16.3561 0.0120                52 0.2143   0.1086
+C. GARCH-EVT (unclipped)        24     0.0131    0.1987  16.4389 0.0116                52 0.2190   0.1056
 
 [6] EULER COMPONENT VaR (latest 500 days, zero-mean Normal)
                         Asset  Capital weight %  Standalone vol %  Marginal VaR %  Component VaR %  Risk share %  Risk share - capital weight
@@ -61,4 +89,4 @@ Henry Hub Natural Gas Futures            15.000             4.952           8.52
   saved results/component_var.png
   saved results/stress_tests.png
 
-Done in 5.1s
+Done in 6.4s
