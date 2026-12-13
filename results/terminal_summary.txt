@@ -1,0 +1,64 @@
+====================================================================================================
+CGM COMMODITY & RATES TAIL-RISK ENGINE
+====================================================================================================
+
+[1] DATA
+  Window          : 2018-01-02 -> 2026-12-11
+  Price rows      : 2330   log-return rows: 2327
+  Notional        : $100m
+  Clipped returns : 1 (|log r| > 0.50)
+     clipped: 2026-01-29 NG=F -0.64
+  Excluded rows   : 2 (undefined log return on ['2020-04-20'])
+  Ticker                         Asset  Weight %  Ann. vol %
+    CL=F         WTI Crude Oil Futures     20.00       47.39
+    NG=F Henry Hub Natural Gas Futures     15.00       69.76
+    HG=F                Copper Futures     15.00       25.17
+    GC=F                  Gold Futures     15.00       17.61
+AUDUSD=X                    AUD/USD FX     15.00        9.94
+    ZN=F         US 10Y T-Note Futures     20.00        5.55
+
+[2] ROLLING FORECASTS (500-day window, out-of-sample, 1827 days)
+  Normal forecasts      : 1827
+  Historical forecasts  : 1827
+  GARCH-EVT forecasts   : 1827
+
+[3] GPD THRESHOLD SENSITIVITY (diagnostic, last window, in-sample)
+ threshold_pct      u      xi   beta  n_exceed
+            85 0.8669  0.1024 0.6247        75
+            90 1.0765 -0.0672 0.8408        50
+            95 1.6212 -0.0627 0.8109        25
+
+[4] BACKTESTS (identical OOS period, 99% VaR)
+        Model    N  Breaches  Obs. rate  Kupiec LR  Kupiec p  DQ stat   DQ p  Basel hits (250d) Basel zone
+    A. Normal 1827        38     0.0208    16.4128    0.0001 235.0521 0.0000                  4      Green
+B. Historical 1827        24     0.0131     1.6523    0.1987  99.8635 0.0000                  3      Green
+ C. GARCH-EVT 1827        24     0.0131     1.6523    0.1987  16.3561 0.0120                  4      Green
+
+[5] ES (97.5%) REALISED VS FORECAST
+  A. Normal      mean ES  2.446%  ES exceedances   38 (2.08% vs 2.50% target)
+  B. Historical  mean ES  3.018%  ES exceedances   23 (1.26% vs 2.50% target)
+  C. GARCH-EVT   mean ES  2.775%  ES exceedances   23 (1.26% vs 2.50% target)
+
+[6] EULER COMPONENT VaR (latest 500 days, zero-mean Normal)
+                        Asset  Capital weight %  Standalone vol %  Marginal VaR %  Component VaR %  Risk share %  Risk share - capital weight
+        WTI Crude Oil Futures            20.000             2.946           3.888            0.778        31.254                       11.254
+Henry Hub Natural Gas Futures            15.000             4.952           8.521            1.278        51.379                       36.379
+               Copper Futures            15.000             2.130           1.592            0.239         9.597                       -5.403
+                 Gold Futures            15.000             1.592           1.226            0.184         7.395                       -7.605
+                   AUD/USD FX            15.000             0.592           0.193            0.029         1.164                      -13.836
+        US 10Y T-Note Futures            20.000             0.306          -0.098           -0.020        -0.789                      -20.789
+  Total 99% VaR   : 2.488%  ($2.49m)
+  Sum of CVaR     : 2.488%  (Euler check passed)
+
+[7] CRISIS STRESS TESTS ($100m book)
+                 Crisis      Start        End  Days  Worst 1-day loss $m  Cumulative P&L $m      Largest loss contributor  Contributor P&L $m
+   2020 COVID oil crash 2020-03-01 2020-04-30    42                 8.75              -2.54         WTI Crude Oil Futures               -5.27
+2022 European gas shock 2022-02-20 2022-08-31   138                 3.81               2.99                Copper Futures               -3.76
+   2023 SVB rates shock 2023-03-01 2023-03-31    23                 2.05              -1.91 Henry Hub Natural Gas Futures               -3.22
+
+[8] CHARTS
+  saved results/var_backtest.png
+  saved results/component_var.png
+  saved results/stress_tests.png
+
+Done in 5.1s
