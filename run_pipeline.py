@@ -36,12 +36,12 @@ def main() -> int:
     loss = p["loss"]
     print(f"\n[1] DATA")
     print(f"  Window          : {p['start'].date()} -> {p['end'].date()}")
-    print(f"  Price rows      : {p['n_days']}   log-return rows: {p['n_return_days']}")
+    print(f"  Price rows      : {p['n_days']}   simple-return rows: {p['n_return_days']}")
     print(f"  Notional        : ${p['notional']/1e6:,.0f}m")
-    print(f"  Clipped returns : {p['n_clipped']} (|log r| > 0.50)")
+    print(f"  Clipped returns : {p['n_clipped']} (simple return outside [-0.50, 0.50])")
     for c in p["clipped_dates"]:
         print(f"     clipped: {c}")
-    print(f"  Excluded rows   : {p['n_excluded_rows']} (undefined log return on {p['excluded_dates']})")
+    print(f"  Excluded rows   : {p['n_excluded_rows']} (undefined simple return around {p['excluded_dates']})")
     book = pd.DataFrame({
         "Ticker": p["tickers"], "Asset": p["names"],
         "Weight %": p["weights"] * 100,
@@ -53,12 +53,12 @@ def main() -> int:
     aud = ng_roll_audit(p["prices"])
     print(fmt(aud, "{:.4f}"))
 
-    print(f"\n[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with |log r| <= 0.50 vs unclipped")
+    print(f"\n[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with simple returns clipped to [-0.50, 0.50] vs unclipped")
     print(f"  clipped return   : {p['clipped_dates']}")
-    print(f"  most negative portfolio loss, clipped  : {p['loss'].min()*100:7.3f}% "
-          f"on {p['loss'].idxmin().date()}")
-    print(f"  most negative portfolio loss, unclipped: {p['loss_unclipped'].min()*100:7.3f}% "
-          f"on {p['loss_unclipped'].idxmin().date()}")
+    print(f"  worst portfolio loss, clipped  : {p['loss'].max()*100:7.3f}% "
+          f"on {p['loss'].idxmax().date()}")
+    print(f"  worst portfolio loss, unclipped: {p['loss_unclipped'].max()*100:7.3f}% "
+          f"on {p['loss_unclipped'].idxmax().date()}")
 
     print(f"\n[2] ROLLING FORECASTS (500-day window, out-of-sample, {len(loss)-WINDOW} days)")
     normal = rolling_normal(loss)
@@ -81,7 +81,7 @@ def main() -> int:
     print(f"\n[5] 97.5% TAIL: VaR COVERAGE AND ES (ACERBI-SZEKELY Z2)")
     print("  97.5% VaR breaches are scored against a 2.50% target.  ES is a tail mean,")
     print("  so it has no fixed exceedance target; it is scored with Z2 (H0: ES not")
-    print("  understated), bootstrap p-value over 5,000 resamples.")
+    print("  understated), circular moving-block bootstrap (default block length 5, 5,000 resamples).")
     tail = pd.DataFrame({
         "Model": table["Model"],
         "Mean ES %": [fc["ES"].mean() * 100 for fc in (normal, hist, garch)],
@@ -90,6 +90,9 @@ def main() -> int:
         "Kupiec p (97.5)": table["Kupiec p (97.5)"],
         "ES exceed": table["ES exceed"],
         "ES Z2": table["ES Z2"], "ES Z2 p": table["ES Z2 p"],
+        "ES Z2 p (b=1)": table["ES Z2 p (b=1)"],
+        "ES Z2 p (b=5)": table["ES Z2 p (b=5)"],
+        "ES Z2 p (b=10)": table["ES Z2 p (b=10)"],
     })
     print(fmt(tail, "{:.4f}"))
     tail.to_csv(os.path.join(RESULTS, "tail_summary.csv"), index=False, float_format="%.6g")

@@ -52,15 +52,14 @@ def dynamic_quantile(actual: pd.Series, var: pd.Series, p: float = P_VAR, lags: 
 
 
 def es_backtest(loss: pd.Series, var_975: pd.Series, es: pd.Series, p: float = 0.025,
-                n_boot: int = 5000, seed: int = 0) -> dict:
+                n_boot: int = 5000, seed: int = 0, block_length: int = 5) -> dict:
     """Acerbi-Szekely Z2 test for 97.5% ES; H0: E[Z2] <= 0 (ES not understated).
 
     Z2 = 1/(T p) * sum_t L_t 1{L_t > VaR_t} / ES_t - 1.
 
-    The p-value comes from a bootstrap under H0.  The per-day terms
-    L_t 1{L_t > VaR_t} / ES_t have null mean p, so the terms are recentred to
-    that mean and resampled with replacement; the bootstrap keeps the sample
-    variance (and with it the breach clustering) but sets the mean to p.
+    The p-value comes from a circular moving-block bootstrap under H0. The
+    per-day terms are recentred to null mean p; contiguous blocks preserve
+    short-range serial dependence, including clustered tail breaches.
     """
     df = pd.concat({"L": loss, "V": var_975, "E": es}, axis=1, join="inner").dropna()
     L, v, e = df["L"].to_numpy(), df["V"].to_numpy(), df["E"].to_numpy()
@@ -75,10 +74,14 @@ def es_backtest(loss: pd.Series, var_975: pd.Series, es: pd.Series, p: float = 0
     step = 500
     for s in range(0, n_boot, step):
         m = min(step, n_boot - s)
-        idx = rng.integers(0, T, size=(m, T))
+        n_blocks = int(np.ceil(T / block_length))
+        starts = rng.integers(0, T, size=(m, n_blocks))
+        offsets = np.arange(block_length)
+        idx = ((starts[..., None] + offsets) % T).reshape(m, -1)[:, :T]
         draws[s:s + m] = centred[idx].sum(axis=1) / (T * p) - 1.0
 
     return {"T": T, "Z2": z2, "p_value": float((draws >= z2).mean()),
+            "block_length": block_length,
             "exceed": int((L > v).sum()), "rate": float((L > v).mean())}
 
 
@@ -100,7 +103,10 @@ def evaluate(actual: pd.Series, forecasts: dict, p: float = P_VAR) -> pd.DataFra
         # 97.5% VaR coverage and ES Z2 are separate tests: an ES is a tail mean,
         # so it has no fixed exceedance target of its own.
         k975 = kupiec(hits(actual, fc["VaR975"], 1 - 0.975), 1 - 0.975)
-        s = es_backtest(actual, fc["VaR975"], fc["ES"])
+        es_sensitivity = {b: es_backtest(actual, fc["VaR975"], fc["ES"],
+                                         seed=0, block_length=b)["p_value"]
+                          for b in (1, 5, 10)}
+        s = es_backtest(actual, fc["VaR975"], fc["ES"], seed=0, block_length=5)
         rows.append({
             "Model": name, "N": k["n"], "Breaches": k["hits"],
             "Obs. rate": k["observed_rate"],
@@ -110,5 +116,8 @@ def evaluate(actual: pd.Series, forecasts: dict, p: float = P_VAR) -> pd.DataFra
             "VaR97.5 breaches": k975["hits"], "VaR97.5 rate": k975["observed_rate"],
             "Kupiec p (97.5)": k975["p_value"],
             "ES exceed": s["exceed"], "ES Z2": s["Z2"], "ES Z2 p": s["p_value"],
+            "ES Z2 p (b=1)": es_sensitivity[1],
+            "ES Z2 p (b=5)": es_sensitivity[5],
+            "ES Z2 p (b=10)": es_sensitivity[10],
         })
     return pd.DataFrame(rows)

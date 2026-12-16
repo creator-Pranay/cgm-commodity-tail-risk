@@ -1,4 +1,4 @@
-"""Download, align and clean the 6-asset CGM book; build log returns and portfolio losses.
+"""Download, align and clean the 6-asset CGM book; build simple returns and losses.
 
 All forecasts in this project consume the loss series produced here.  Data are
 adjusted closes from Yahoo Finance (continuous front-month futures where a
@@ -7,11 +7,12 @@ futures ticker is used), so the series are proxies, not deliverable contracts.
 from __future__ import annotations
 
 import numpy as np
+import os
 import pandas as pd
 import yfinance as yf
 
 START = "2018-01-01"
-CLIP = 0.50  # clip |daily log return| above 50% (futures-roll / bad-tick guard)
+CLIP = 0.50  # clip daily simple returns to +/-50% (futures-roll / bad-tick guard)
 
 # Order matters: weights are applied in this order everywhere.
 BOOK = {
@@ -49,19 +50,23 @@ def download_prices(start: str = START, end: str | None = None) -> pd.DataFrame:
 
 def build_portfolio(start: str = START, end: str | None = None,
                     clip: float | None = CLIP) -> dict:
-    """Return prices, log returns, portfolio loss series and a cleaning log.
+    """Return prices, simple returns, portfolio loss series and a cleaning log.
 
     `clip=None` returns the unclipped loss series (used only for the roll-guard
     sensitivity check in run_pipeline).
     """
     prices = download_prices(start, end)
+    snapshot_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "data", "prices_snapshot.csv")
+    os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+    prices.to_csv(snapshot_path, index_label="Date", float_format="%.10g")
 
-    # Log returns need strictly positive prices.  WTI settled at -$37.63 on
-    # 2020-04-20, so that observation (and the next day's) is undefined.  We drop
-    # and log them rather than invent a replacement value.
+    # Simple returns need positive current and prior prices. WTI settled below
+    # zero on 2020-04-20, so that return and the following day's return are
+    # undefined; drop them rather than invent a replacement value.
     bad = ~np.isfinite(prices) | (prices <= 0)
     excluded = sorted({str(d.date()) for d in prices.index[bad.any(axis=1)]})
-    rets = np.log(prices.where(prices > 0)).diff().dropna()
+    rets = prices.where(prices > 0).pct_change(fill_method=None).dropna()
 
     clipped = rets.abs() > CLIP
     n_clipped = int(clipped.values.sum())
@@ -75,7 +80,7 @@ def build_portfolio(start: str = START, end: str | None = None,
     if clip is not None:
         rets = rets.clip(-clip, clip)
 
-    pnl = (rets * WEIGHTS).sum(axis=1)          # portfolio simple daily P&L, decimal
+    pnl = (rets * WEIGHTS).sum(axis=1)          # daily-rebalanced target-weight P&L, decimal
     loss = -pnl                                   # positive = loss
     loss_unclipped = -(rets_raw * WEIGHTS).sum(axis=1)
 
@@ -102,23 +107,22 @@ def build_portfolio(start: str = START, end: str | None = None,
 
 def ng_roll_audit(prices: pd.DataFrame, start: str = "2026-01-22",
                   end: str = "2026-02-05") -> pd.DataFrame:
-    """Raw NG=F closes and log returns around the large 2026-01-29 move.
+    """Raw NG=F closes and simple returns around the large 2026-01-29 move.
 
-    The UNG column is an independent check: UNG holds the front gas contract, so a
-    contract roll shows up in NG=F but not in UNG, while a real price move shows up
-    in both.
+    UNG divergence and expiry timing can suggest a roll discontinuity, but do not
+    prove the exact contract-level cause.
     """
     s = prices["NG=F"].loc[start:end]
-    lr = np.log(s).diff()
+    ret = s.pct_change(fill_method=None)
     out = pd.DataFrame({
         "NG=F close": s,
-        "log return": lr,
-        "% change": (np.exp(lr) - 1.0) * 100.0,
+        "simple return": ret,
+        "% change": ret * 100.0,
     })
     try:
         etf = yf.download("UNG", start=start, end=end, auto_adjust=True, progress=False)["Close"]
         etf = etf.squeeze()
-        out["UNG % chg"] = (np.log(etf).diff() * 100.0).reindex(out.index)
+        out["UNG % chg"] = etf.pct_change(fill_method=None).mul(100).reindex(out.index)
     except Exception:
         out["UNG % chg"] = np.nan
     return out.rename_axis("Date").reset_index()
