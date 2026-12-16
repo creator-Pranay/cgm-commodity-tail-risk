@@ -3,90 +3,89 @@ CGM COMMODITY & RATES TAIL-RISK ENGINE
 ====================================================================================================
 
 [1] DATA
-  Window          : 2018-01-02 -> 2026-12-11
-  Price rows      : 2330   log-return rows: 2327
+  Window          : 2018-01-02 -> 2026-12-16
+  Price rows      : 2333   simple-return rows: 2330
   Notional        : $100m
-  Clipped returns : 1 (|log r| > 0.50)
-     clipped: 2026-01-29 NG=F -0.64
-  Excluded rows   : 2 (undefined log return on ['2020-04-20'])
+  Clipped returns : 0 (simple return outside [-0.50, 0.50])
+  Excluded rows   : 2 (undefined simple return around ['2020-04-20'])
   Ticker                         Asset  Weight %  Ann. vol %
-    CL=F         WTI Crude Oil Futures     20.00       47.39
-    NG=F Henry Hub Natural Gas Futures     15.00       69.76
-    HG=F                Copper Futures     15.00       25.17
-    GC=F                  Gold Futures     15.00       17.61
+    CL=F         WTI Crude Oil Futures     20.00       47.62
+    NG=F Henry Hub Natural Gas Futures     15.00       70.28
+    HG=F                Copper Futures     15.00       24.90
+    GC=F                  Gold Futures     15.00       17.58
 AUDUSD=X                    AUD/USD FX     15.00        9.94
     ZN=F         US 10Y T-Note Futures     20.00        5.55
 
 [1b] NG=F AUDIT AROUND 2026-01-29 (raw closes, no clipping)
-      Date  NG=F close  log return  % change  UNG % chg
-2026-01-22      5.0450         NaN       NaN        NaN
-2026-01-23      5.2750      0.0446    4.5590     3.9421
-2026-01-26      6.8000      0.2539   28.9100     5.9740
-2026-01-27      6.9540      0.0224    2.2647    -0.8805
-2026-01-28      7.4600      0.0702    7.2764    -1.1632
-2026-01-29      3.9180     -0.6440  -47.4799     3.5827
-2026-01-30      4.3540      0.1055   11.1281    11.5271
-2026-02-02      3.2370     -0.2964  -25.6546   -28.5712
-2026-02-03      3.3110      0.0226    2.2861     2.1808
-2026-02-04      3.4650      0.0455    4.6512     3.6313
-2026-02-05      3.5090      0.0126    1.2698        NaN
+      Date  NG=F close  simple return  % change  UNG % chg
+2026-01-22      5.0450            NaN       NaN        NaN
+2026-01-23      5.2750         0.0456    4.5590     4.0208
+2026-01-26      6.8000         0.2891   28.9100     6.1560
+2026-01-27      6.9540         0.0226    2.2647    -0.8766
+2026-01-28      7.4600         0.0728    7.2764    -1.1565
+2026-01-29      3.9180        -0.4748  -47.4799     3.6476
+2026-01-30      4.3540         0.1113   11.1281    12.2178
+2026-02-02      3.2370        -0.2565  -25.6546   -24.8521
+2026-02-03      3.3110         0.0229    2.2861     2.2047
+2026-02-04      3.4650         0.0465    4.6512     3.6980
+2026-02-05      3.5090         0.0127    1.2698        NaN
 
-[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with |log r| <= 0.50 vs unclipped
-  clipped return   : ['2026-01-29 NG=F -0.64']
-  most negative portfolio loss, clipped  :  -7.938% on 2020-04-22
-  most negative portfolio loss, unclipped:  -7.938% on 2020-04-22
+[1c] ROLL-GUARD SENSITIVITY: GARCH-EVT with simple returns clipped to [-0.50, 0.50] vs unclipped
+  clipped return   : []
+  worst portfolio loss, clipped  :   7.952% on 2020-03-18
+  worst portfolio loss, unclipped:   7.952% on 2020-03-18
 
-[2] ROLLING FORECASTS (500-day window, out-of-sample, 1827 days)
-  Normal forecasts      : 1827
-  Historical forecasts  : 1827
-  GARCH-EVT forecasts   : 1827
+[2] ROLLING FORECASTS (500-day window, out-of-sample, 1830 days)
+  Normal forecasts      : 1830
+  Historical forecasts  : 1830
+  GARCH-EVT forecasts   : 1830
 
 [3] GPD THRESHOLD SENSITIVITY (diagnostic, last window, in-sample)
  threshold_pct      u      xi   beta  n_exceed
-            85 0.8669  0.1024 0.6247        75
-            90 1.0765 -0.0672 0.8408        50
-            95 1.6212 -0.0627 0.8109        25
+            85 0.8347  0.0179 0.6650        75
+            90 1.0317 -0.1307 0.8665        50
+            95 1.6569  0.1016 0.5556        25
 
 [4] BACKTESTS (identical OOS period, 99% VaR)
-        Model    N  Breaches  Obs. rate  Kupiec LR  Kupiec p  DQ stat   DQ p  Basel hits (250d) Basel zone  VaR97.5 breaches  VaR97.5 rate  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p
-    A. Normal 1827        38     0.0208    16.4128    0.0001 235.0521 0.0000                  4      Green                55        0.0301           0.1755         55 0.6331   0.0076
-B. Historical 1827        24     0.0131     1.6523    0.1987  99.8635 0.0000                  3      Green                55        0.0301           0.1755         55 0.3285   0.0554
- C. GARCH-EVT 1827        24     0.0131     1.6523    0.1987  16.3561 0.0120                  4      Green                52        0.0285           0.3536         52 0.2143   0.1086
+        Model    N  Breaches  Obs. rate  Kupiec LR  Kupiec p  DQ stat   DQ p  Basel hits (250d) Basel zone  VaR97.5 breaches  VaR97.5 rate  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p  ES Z2 p (b=1)  ES Z2 p (b=5)  ES Z2 p (b=10)
+    A. Normal 1830        34     0.0186    10.8597    0.0010 249.7081 0.0000                  4      Green                50        0.0273           0.5306         50 0.4608   0.0602         0.0246         0.0602          0.0896
+B. Historical 1830        25     0.0137     2.2235    0.1359  98.4104 0.0000                  3      Green                54        0.0295           0.2295         54 0.3070   0.1116         0.0634         0.1116          0.1330
+ C. GARCH-EVT 1830        24     0.0131     1.6333    0.2012  16.3703 0.0119                  4      Green                52        0.0284           0.3596         52 0.2020   0.1380         0.1234         0.1380          0.1598
 
 [5] 97.5% TAIL: VaR COVERAGE AND ES (ACERBI-SZEKELY Z2)
   97.5% VaR breaches are scored against a 2.50% target.  ES is a tail mean,
   so it has no fixed exceedance target; it is scored with Z2 (H0: ES not
-  understated), bootstrap p-value over 5,000 resamples.
-        Model  Mean ES %  VaR97.5 breaches  VaR97.5 rate %  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p
-    A. Normal     2.4458                55          3.0104           0.1755         55 0.6331   0.0076
-B. Historical     3.0180                55          3.0104           0.1755         55 0.3285   0.0554
- C. GARCH-EVT     2.7747                52          2.8462           0.3536         52 0.2143   0.1086
+  understated), circular moving-block bootstrap (default block length 5, 5,000 resamples).
+        Model  Mean ES %  VaR97.5 breaches  VaR97.5 rate %  Kupiec p (97.5)  ES exceed  ES Z2  ES Z2 p  ES Z2 p (b=1)  ES Z2 p (b=5)  ES Z2 p (b=10)
+    A. Normal     2.4297                50          2.7322           0.5306         50 0.4608   0.0602         0.0246         0.0602          0.0896
+B. Historical     2.8432                54          2.9508           0.2295         54 0.3070   0.1116         0.0634         0.1116          0.1330
+ C. GARCH-EVT     2.6480                52          2.8415           0.3596         52 0.2020   0.1380         0.1234         0.1380          0.1598
 
 [5b] ROLL-GUARD EFFECT ON THE GARCH-EVT BACKTEST
                    Model  Breaches  Obs. rate  Kupiec p  DQ stat   DQ p  VaR97.5 breaches  ES Z2  ES Z2 p
-            C. GARCH-EVT        24     0.0131    0.1987  16.3561 0.0120                52 0.2143   0.1086
-C. GARCH-EVT (unclipped)        24     0.0131    0.1987  16.4389 0.0116                52 0.2190   0.1056
+            C. GARCH-EVT        24     0.0131    0.2012  16.3703 0.0119                52 0.2020   0.1380
+C. GARCH-EVT (unclipped)        24     0.0131    0.2012  16.3703 0.0119                52 0.2020   0.1380
 
 [6] EULER COMPONENT VaR (latest 500 days, zero-mean Normal)
                         Asset  Capital weight %  Standalone vol %  Marginal VaR %  Component VaR %  Risk share %  Risk share - capital weight
-        WTI Crude Oil Futures            20.000             2.946           3.888            0.778        31.254                       11.254
-Henry Hub Natural Gas Futures            15.000             4.952           8.521            1.278        51.379                       36.379
-               Copper Futures            15.000             2.130           1.592            0.239         9.597                       -5.403
-                 Gold Futures            15.000             1.592           1.226            0.184         7.395                       -7.605
-                   AUD/USD FX            15.000             0.592           0.193            0.029         1.164                      -13.836
-        US 10Y T-Note Futures            20.000             0.306          -0.098           -0.020        -0.789                      -20.789
-  Total 99% VaR   : 2.488%  ($2.49m)
-  Sum of CVaR     : 2.488%  (Euler check passed)
+        WTI Crude Oil Futures            20.000             2.919           3.815            0.763        30.905                       10.905
+Henry Hub Natural Gas Futures            15.000             4.948           8.548            1.282        51.927                       36.927
+               Copper Futures            15.000             2.073           1.526            0.229         9.270                       -5.730
+                 Gold Futures            15.000             1.589           1.228            0.184         7.461                       -7.539
+                   AUD/USD FX            15.000             0.594           0.197            0.030         1.199                      -13.801
+        US 10Y T-Note Futures            20.000             0.305          -0.094           -0.019        -0.762                      -20.762
+  Total 99% VaR   : 2.469%  ($2.47m)
+  Sum of CVaR     : 2.469%  (Euler check passed)
 
 [7] CRISIS STRESS TESTS ($100m book)
                  Crisis      Start        End  Days  Worst 1-day loss $m  Cumulative P&L $m      Largest loss contributor  Contributor P&L $m
-   2020 COVID oil crash 2020-03-01 2020-04-30    42                 8.75              -2.54         WTI Crude Oil Futures               -5.27
-2022 European gas shock 2022-02-20 2022-08-31   138                 3.81               2.99                Copper Futures               -3.76
-   2023 SVB rates shock 2023-03-01 2023-03-31    23                 2.05              -1.91 Henry Hub Natural Gas Futures               -3.22
+   2020 COVID oil crash 2020-03-01 2020-04-30    42                 7.95               5.26                Copper Futures               -0.49
+2022 European gas shock 2022-02-20 2022-08-31   138                 3.64               7.60                Copper Futures               -3.44
+   2023 SVB rates shock 2023-03-01 2023-03-31    23                 1.96              -1.13 Henry Hub Natural Gas Futures               -2.66
 
 [8] CHARTS
   saved results/var_backtest.png
   saved results/component_var.png
   saved results/stress_tests.png
 
-Done in 6.4s
+Done in 8.5s

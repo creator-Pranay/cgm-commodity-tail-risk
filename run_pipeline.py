@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 import warnings
+from contextlib import redirect_stdout
 
 import numpy as np
 import pandas as pd
@@ -26,7 +28,23 @@ def fmt(df: pd.DataFrame, float_fmt="{:.4f}") -> str:
     return df.to_string(index=False, float_format=lambda x: float_fmt.format(x))
 
 
-def main() -> int:
+class _Tee:
+    """Write pipeline stdout to both the terminal and the persistent run log."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text: str) -> int:
+        for stream in self.streams:
+            stream.write(text)
+        return len(text)
+
+    def flush(self) -> None:
+        for stream in self.streams:
+            stream.flush()
+
+
+def _run_pipeline() -> int:
     t0 = time.time()
     print("=" * 100)
     print("CGM COMMODITY & RATES TAIL-RISK ENGINE")
@@ -129,6 +147,13 @@ def main() -> int:
 
     print(f"\nDone in {time.time()-t0:.1f}s")
     return 0
+
+
+def main() -> int:
+    log_path = os.path.join(RESULTS, "terminal_summary.txt")
+    with open(log_path, "w", encoding="utf-8") as log_file:
+        with redirect_stdout(_Tee(sys.stdout, log_file)):
+            return _run_pipeline()
 
 
 if __name__ == "__main__":

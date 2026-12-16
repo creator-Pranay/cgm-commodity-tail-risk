@@ -64,8 +64,8 @@ GARCH-EVT on clipped versus unclipped returns (`[5b]`, saved to
 
 | Variant | 99% breaches | Kupiec p | DQ stat | DQ p | 97.5% breaches | ES Z2 | ES Z2 p |
 |---|---|---|---|---|---|---|---|
-| Clip at 0.50 | 24 | 0.1987 | 16.36 | 0.0120 | 52 | 0.2143 | 0.1086 |
-| Unclipped | 24 | 0.1987 | 16.44 | 0.0116 | 52 | 0.2190 | 0.1056 |
+| Clip at 0.50 | 24 | 0.2012 | 16.37 | 0.0119 | 52 | 0.2020 | 0.1380 |
+| Unclipped | 24 | 0.2012 | 16.37 | 0.0119 | 52 | 0.2020 | 0.1380 |
 
 No observations crossed the guard in this run, so clipped and unclipped results are identical. The largest positive portfolio loss is 7.95% on 2020-03-18.
 
@@ -98,7 +98,7 @@ shrink the statistic and would not be the Engle–Manganelli test.
 
 - **Unconditional coverage.** Normal is rejected (34 breaches vs about 18 expected, p = 0.0010). Historical and GARCH-EVT pass Kupiec (25 and 24 breaches).
 - **Clustering.** All three fail the DQ test at 5%, but GARCH-EVT's statistic is 6× smaller
-  than Historical Simulation's (16.4 vs 99.9): a large part of its breach clustering is
+  than Historical Simulation's (16.37 vs 98.41): a large part of its breach clustering is
   removed by the conditional variance, not all of it.
 - **Basel traffic light.** All three are Green on the latest 250 days.
 
